@@ -76,6 +76,7 @@ def index():
 
     search = request.args.get('search', '').strip()
 
+    # Student search by name or USN
     if search:
         students = conn.execute("""
             SELECT * FROM students
@@ -89,14 +90,17 @@ def index():
             ORDER BY id DESC
         """).fetchall()
 
+    # Total students
     total = conn.execute("""
         SELECT COUNT(*) FROM students
     """).fetchone()[0]
 
+    # Total attendance records
     attendance_total = conn.execute("""
         SELECT COUNT(*) FROM attendance
     """).fetchone()[0]
 
+    # Average marks
     average_marks = conn.execute("""
         SELECT ROUND(
             100.0 * SUM(marks) / NULLIF(SUM(total), 0), 1
@@ -318,7 +322,7 @@ def attendance():
                  attendance.id DESC
     """).fetchall()
 
-    # Calculate attendance percentage
+    # Calculate attendance summary
     summary = conn.execute("""
         SELECT
             students.name,
@@ -334,6 +338,15 @@ def attendance():
                     END
                 ), 0
             ) AS present_days,
+
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN attendance.status = 'Absent'
+                        THEN 1 ELSE 0
+                    END
+                ), 0
+            ) AS absent_days,
 
             COALESCE(
                 ROUND(

@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 
 {% block content %}
+
 <div class="mb-4">
     <h2>Attendance Management</h2>
     <p class="text-muted">Manage daily student attendance</p>
@@ -45,10 +46,10 @@
                     <label class="form-label">Attendance Date</label>
 
                     <input type="date"
-                        name="attendance_date"
-                        class="form-control"
-                        value="{{ today }}"
-                        required>
+                           name="attendance_date"
+                           class="form-control"
+                           value="{{ today }}"
+                           required>
                 </div>
 
                 <div class="col-md-4 mb-3">
@@ -88,7 +89,7 @@
 <div class="card shadow-sm border-0 mb-4">
 
     <div class="card-header bg-dark text-white">
-        <h5 class="mb-0">Attendance Percentage</h5>
+        <h5 class="mb-0">Attendance Summary</h5>
     </div>
 
     <div class="card-body table-responsive">
@@ -100,6 +101,7 @@
                     <th>Student Name</th>
                     <th>USN</th>
                     <th>Present Days</th>
+                    <th>Absent Days</th>
                     <th>Total Days</th>
                     <th>Attendance %</th>
                 </tr>
@@ -112,15 +114,28 @@
                 <tr>
                     <td>{{ item.name }}</td>
                     <td>{{ item.usn }}</td>
-                    <td>{{ item.present_days or 0 }}</td>
+
+                    <td>
+                        <span class="badge bg-success">
+                            {{ item.present_days or 0 }}
+                        </span>
+                    </td>
+
+                    <td>
+                        <span class="badge bg-danger">
+                            {{ item.absent_days or 0 }}
+                        </span>
+                    </td>
+
                     <td>{{ item.total_days }}</td>
+
                     <td>{{ item.percentage or 0 }}%</td>
                 </tr>
 
                 {% else %}
 
                 <tr>
-                    <td colspan="5" class="text-center">
+                    <td colspan="6" class="text-center">
                         No attendance records available.
                     </td>
                 </tr>
