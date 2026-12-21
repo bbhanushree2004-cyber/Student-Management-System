@@ -1,3 +1,4 @@
+
 from datetime import date
 from flask import Flask, render_template, request, redirect, url_for
 import sqlite3
@@ -5,22 +6,36 @@ import os
 
 app = Flask(__name__)
 
-DATABASE = os.path.join(
-    app.instance_path, "students.db"
-)
-
+# Database location
 os.makedirs(app.instance_path, exist_ok=True)
+
+DATABASE = os.path.join(app.instance_path, "students.db")
 
 
 # Database connection
 def get_db():
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
+# Create database tables
 def create_table():
+
     conn = get_db()
+
+    # Students table
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS students (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            usn TEXT UNIQUE NOT NULL,
+            department TEXT NOT NULL,
+            email TEXT NOT NULL,
+            year TEXT NOT NULL
+        )
+    """)
 
     # Attendance table
     conn.execute("""
@@ -50,14 +65,13 @@ def create_table():
     conn.close()
 
 
-
-# Home page / Dashboard
-
-
-# Home page / Dashboard with Student Search
+# --------------------------------------------------
+# HOME PAGE / STUDENT DASHBOARD
+# --------------------------------------------------
 
 @app.route('/')
 def index():
+
     conn = get_db()
 
     search = request.args.get('search', '').strip()
@@ -68,18 +82,20 @@ def index():
             WHERE name LIKE ? OR usn LIKE ?
             ORDER BY id DESC
         """, (f'%{search}%', f'%{search}%')).fetchall()
+
     else:
-        students = conn.execute(
-            "SELECT * FROM students ORDER BY id DESC"
-        ).fetchall()
+        students = conn.execute("""
+            SELECT * FROM students
+            ORDER BY id DESC
+        """).fetchall()
 
-    total = conn.execute(
-        "SELECT COUNT(*) FROM students"
-    ).fetchone()[0]
+    total = conn.execute("""
+        SELECT COUNT(*) FROM students
+    """).fetchone()[0]
 
-    attendance_total = conn.execute(
-        "SELECT COUNT(*) FROM attendance"
-    ).fetchone()[0]
+    attendance_total = conn.execute("""
+        SELECT COUNT(*) FROM attendance
+    """).fetchone()[0]
 
     average_marks = conn.execute("""
         SELECT ROUND(
@@ -103,16 +119,19 @@ def index():
     )
 
 
-# Add student
+# --------------------------------------------------
+# ADD STUDENT
+# --------------------------------------------------
+
 @app.route('/add', methods=['GET', 'POST'])
 def add_student():
 
     if request.method == 'POST':
 
-        name = request.form['name']
-        usn = request.form['usn']
+        name = request.form['name'].strip()
+        usn = request.form['usn'].strip()
         department = request.form['department']
-        email = request.form['email']
+        email = request.form['email'].strip()
         year = request.form['year']
 
         conn = get_db()
@@ -137,15 +156,18 @@ def add_student():
     return render_template('add_student.html')
 
 
-# Edit student
+# --------------------------------------------------
+# EDIT STUDENT
+# --------------------------------------------------
+
 @app.route('/edit/<int:id>', methods=['GET', 'POST'])
 def edit_student(id):
 
     conn = get_db()
 
-    student = conn.execute(
-        "SELECT * FROM students WHERE id = ?", (id,)
-    ).fetchone()
+    student = conn.execute("""
+        SELECT * FROM students WHERE id = ?
+    """, (id,)).fetchone()
 
     if student is None:
         conn.close()
@@ -153,20 +175,27 @@ def edit_student(id):
 
     if request.method == 'POST':
 
-        conn.execute("""
-            UPDATE students
-            SET name=?, usn=?, department=?, email=?, year=?
-            WHERE id=?
-        """, (
-            request.form['name'],
-            request.form['usn'],
-            request.form['department'],
-            request.form['email'],
-            request.form['year'],
-            id
-        ))
+        try:
+            conn.execute("""
+                UPDATE students
+                SET name = ?, usn = ?, department = ?,
+                    email = ?, year = ?
+                WHERE id = ?
+            """, (
+                request.form['name'].strip(),
+                request.form['usn'].strip(),
+                request.form['department'],
+                request.form['email'].strip(),
+                request.form['year'],
+                id
+            ))
 
-        conn.commit()
+            conn.commit()
+
+        except sqlite3.IntegrityError:
+            conn.close()
+            return "USN already exists. Please use a unique USN.", 400
+
         conn.close()
 
         return redirect(url_for('index'))
@@ -179,15 +208,28 @@ def edit_student(id):
     )
 
 
-# Delete student
+# --------------------------------------------------
+# DELETE STUDENT
+# --------------------------------------------------
+
 @app.route('/delete/<int:id>', methods=['POST'])
 def delete_student(id):
 
     conn = get_db()
 
-    conn.execute(
-        "DELETE FROM students WHERE id = ?", (id,)
-    )
+    # Delete related attendance and marks first
+    conn.execute("""
+        DELETE FROM attendance WHERE student_id = ?
+    """, (id,))
+
+    conn.execute("""
+        DELETE FROM marks WHERE student_id = ?
+    """, (id,))
+
+    # Delete student
+    conn.execute("""
+        DELETE FROM students WHERE id = ?
+    """, (id,))
 
     conn.commit()
     conn.close()
@@ -195,7 +237,10 @@ def delete_student(id):
     return redirect(url_for('index'))
 
 
-# Attendance Management
+# --------------------------------------------------
+# ATTENDANCE MANAGEMENT
+# --------------------------------------------------
+
 @app.route('/attendance', methods=['GET', 'POST'])
 def attendance():
 
@@ -203,69 +248,115 @@ def attendance():
 
     if request.method == 'POST':
 
-        student_id = request.form['student_id']
-        attendance_date = request.form['attendance_date']
-        status = request.form['status']
+        student_id = request.form.get('student_id')
+        attendance_date = request.form.get('attendance_date')
+        status = request.form.get('status')
 
+        # Validate student ID
+        if not student_id or not student_id.isdigit():
+            conn.close()
+            return "Please select a valid student.", 400
+
+        # Validate attendance date
+        try:
+            selected_date = date.fromisoformat(attendance_date)
+        except (ValueError, TypeError):
+            conn.close()
+            return "Invalid attendance date.", 400
+
+        if selected_date > date.today():
+            conn.close()
+            return "Future attendance dates are not allowed.", 400
+
+        # Validate attendance status
         if status not in ['Present', 'Absent']:
             conn.close()
-            return "Invalid attendance status", 400
+            return "Invalid attendance status.", 400
 
-        conn.execute("""
-            INSERT INTO attendance
-            (student_id, attendance_date, status)
-            VALUES (?, ?, ?)
-            ON CONFLICT(student_id, attendance_date)
-            DO UPDATE SET status = excluded.status
-        """, (student_id, attendance_date, status))
+        # Insert or update attendance
+        try:
+            conn.execute("""
+                INSERT INTO attendance
+                (student_id, attendance_date, status)
+                VALUES (?, ?, ?)
 
-        conn.commit()
+                ON CONFLICT(student_id, attendance_date)
+                DO UPDATE SET status = excluded.status
+            """, (int(student_id), attendance_date, status))
+
+            conn.commit()
+
+        except sqlite3.IntegrityError:
+            conn.close()
+            return "Selected student does not exist.", 400
+
         conn.close()
 
         return redirect(url_for('attendance'))
 
     # Get all registered students
     students = conn.execute("""
-        SELECT * FROM students ORDER BY name
+        SELECT * FROM students
+        ORDER BY name
     """).fetchall()
 
     # Get attendance history
     records = conn.execute("""
-        SELECT attendance.id,
+        SELECT
+            attendance.id,
             students.name,
-        students.usn,
-        attendance.attendance_date,
+            students.usn,
+            attendance.attendance_date,
             attendance.status
+
         FROM attendance
+
         JOIN students
         ON students.id = attendance.student_id
+
         ORDER BY attendance.attendance_date DESC,
-                attendance.id DESC
+                 attendance.id DESC
     """).fetchall()
 
     # Calculate attendance percentage
     summary = conn.execute("""
-        SELECT students.name,
+        SELECT
+            students.name,
             students.usn,
-        COUNT(attendance.id) AS total_days,
-        SUM(
-                CASE WHEN attendance.status = 'Present'
-                THEN 1 ELSE 0 END
+
+            COUNT(attendance.id) AS total_days,
+
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN attendance.status = 'Present'
+                        THEN 1 ELSE 0
+                    END
+                ), 0
             ) AS present_days,
-            ROUND(
-                   100.0 * SUM(
-                    CASE WHEN attendance.status = 'Present'
-                    THEN 1 ELSE 0 END
-                ) / NULLIF(COUNT(attendance.id), 0),
-                1
+
+            COALESCE(
+                ROUND(
+                    100.0 * SUM(
+                        CASE
+                            WHEN attendance.status = 'Present'
+                            THEN 1 ELSE 0
+                        END
+                    ) / NULLIF(COUNT(attendance.id), 0),
+                    1
+                ), 0
             ) AS percentage
+
         FROM students
+
         LEFT JOIN attendance
         ON students.id = attendance.student_id
+
         GROUP BY students.id
+
         ORDER BY students.name
     """).fetchall()
-        
+
     conn.close()
 
     return render_template(
@@ -276,9 +367,11 @@ def attendance():
         today=date.today().isoformat()
     )
 
-# Marks Management
 
-# Marks Management
+# --------------------------------------------------
+# MARKS MANAGEMENT
+# --------------------------------------------------
+
 @app.route('/marks', methods=['GET', 'POST'])
 def marks():
 
@@ -286,21 +379,46 @@ def marks():
 
     if request.method == 'POST':
 
-        student_id = request.form['student_id']
-        subject = request.form['subject']
-        marks_obtained = int(request.form['marks'])
-        total = int(request.form['total'])
+        student_id = request.form.get('student_id')
+        subject = request.form.get('subject', '').strip()
+
+        try:
+            marks_obtained = int(request.form['marks'])
+            total = int(request.form['total'])
+        except (ValueError, TypeError):
+            conn.close()
+            return "Please enter valid marks.", 400
+
+        if not student_id or not student_id.isdigit():
+            conn.close()
+            return "Please select a valid student.", 400
+
+        if not subject:
+            conn.close()
+            return "Please enter a subject name.", 400
 
         if total <= 0 or marks_obtained < 0 or marks_obtained > total:
             conn.close()
-            return "Invalid marks entered", 400
+            return "Invalid marks entered.", 400
 
-        conn.execute("""
-            INSERT INTO marks (student_id, subject, marks, total)
-            VALUES (?, ?, ?, ?)
-        """, (student_id, subject, marks_obtained, total))
+        try:
+            conn.execute("""
+                INSERT INTO marks
+                (student_id, subject, marks, total)
+                VALUES (?, ?, ?, ?)
+            """, (
+                int(student_id),
+                subject,
+                marks_obtained,
+                total
+            ))
 
-        conn.commit()
+            conn.commit()
+
+        except sqlite3.IntegrityError:
+            conn.close()
+            return "Selected student does not exist.", 400
+
         conn.close()
 
         return redirect(url_for('marks'))
@@ -321,20 +439,24 @@ def marks():
 
     # Calculate individual student average
     averages = conn.execute("""
-        SELECT students.id,
-               students.name,
-               students.usn,
-               ROUND(
-                   100.0 * SUM(marks.marks) /
-                   NULLIF(SUM(marks.total), 0), 2
-               ) AS average_percentage
+        SELECT
+            students.id,
+            students.name,
+            students.usn,
+
+            ROUND(
+                100.0 * SUM(marks.marks) /
+                NULLIF(SUM(marks.total), 0),
+                2
+            ) AS average_percentage
+
         FROM students
+
         JOIN marks
-        ON (
-            CAST(students.id AS TEXT) = CAST(marks.student_id AS TEXT)
-            OR students.usn = CAST(marks.student_id AS TEXT)
-        )
+        ON students.id = marks.student_id
+
         GROUP BY students.id
+
         ORDER BY students.name
     """).fetchall()
 
@@ -347,6 +469,13 @@ def marks():
         students=students
     )
 
+
+# --------------------------------------------------
+# RUN APPLICATION
+# --------------------------------------------------
+
 if __name__ == '__main__':
+
     create_table()
+
     app.run(debug=True)
