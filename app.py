@@ -8,7 +8,6 @@ app = Flask(__name__)
 
 # Database location
 os.makedirs(app.instance_path, exist_ok=True)
-
 DATABASE = os.path.join(app.instance_path, "students.db")
 
 
@@ -22,10 +21,8 @@ def get_db():
 
 # Create database tables
 def create_table():
-
     conn = get_db()
 
-    # Students table
     conn.execute("""
         CREATE TABLE IF NOT EXISTS students (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,7 +34,6 @@ def create_table():
         )
     """)
 
-    # Attendance table
     conn.execute("""
         CREATE TABLE IF NOT EXISTS attendance (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,7 +45,6 @@ def create_table():
         )
     """)
 
-    # Marks table
     conn.execute("""
         CREATE TABLE IF NOT EXISTS marks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -73,7 +68,6 @@ def create_table():
 def index():
 
     conn = get_db()
-
     search = request.args.get('search', '').strip()
 
     # Student search by name or USN
@@ -83,7 +77,6 @@ def index():
             WHERE name LIKE ? OR usn LIKE ?
             ORDER BY id DESC
         """, (f'%{search}%', f'%{search}%')).fetchall()
-
     else:
         students = conn.execute("""
             SELECT * FROM students
@@ -111,6 +104,16 @@ def index():
     if average_marks is None:
         average_marks = 0
 
+    # Department-wise student statistics
+    department_stats = conn.execute("""
+        SELECT
+            department,
+            COUNT(*) AS student_count
+        FROM students
+        GROUP BY department
+        ORDER BY student_count DESC
+    """).fetchall()
+
     conn.close()
 
     return render_template(
@@ -119,6 +122,7 @@ def index():
         total=total,
         attendance_total=attendance_total,
         average_marks=average_marks,
+        department_stats=department_stats,
         search=search
     )
 
@@ -154,7 +158,6 @@ def add_student():
             return "USN already exists. Please use a unique USN.", 400
 
         conn.close()
-
         return redirect(url_for('index'))
 
     return render_template('add_student.html')
@@ -201,7 +204,6 @@ def edit_student(id):
             return "USN already exists. Please use a unique USN.", 400
 
         conn.close()
-
         return redirect(url_for('index'))
 
     conn.close()
@@ -221,7 +223,6 @@ def delete_student(id):
 
     conn = get_db()
 
-    # Delete related attendance and marks first
     conn.execute("""
         DELETE FROM attendance WHERE student_id = ?
     """, (id,))
@@ -230,7 +231,6 @@ def delete_student(id):
         DELETE FROM marks WHERE student_id = ?
     """, (id,))
 
-    # Delete student
     conn.execute("""
         DELETE FROM students WHERE id = ?
     """, (id,))
@@ -256,12 +256,10 @@ def attendance():
         attendance_date = request.form.get('attendance_date')
         status = request.form.get('status')
 
-        # Validate student ID
         if not student_id or not student_id.isdigit():
             conn.close()
             return "Please select a valid student.", 400
 
-        # Validate attendance date
         try:
             selected_date = date.fromisoformat(attendance_date)
         except (ValueError, TypeError):
@@ -272,12 +270,10 @@ def attendance():
             conn.close()
             return "Future attendance dates are not allowed.", 400
 
-        # Validate attendance status
         if status not in ['Present', 'Absent']:
             conn.close()
             return "Invalid attendance status.", 400
 
-        # Insert or update attendance
         try:
             conn.execute("""
                 INSERT INTO attendance
@@ -295,16 +291,13 @@ def attendance():
             return "Selected student does not exist.", 400
 
         conn.close()
-
         return redirect(url_for('attendance'))
 
-    # Get all registered students
     students = conn.execute("""
         SELECT * FROM students
         ORDER BY name
     """).fetchall()
 
-    # Get attendance history
     records = conn.execute("""
         SELECT
             attendance.id,
@@ -312,22 +305,17 @@ def attendance():
             students.usn,
             attendance.attendance_date,
             attendance.status
-
         FROM attendance
-
         JOIN students
         ON students.id = attendance.student_id
-
         ORDER BY attendance.attendance_date DESC,
                  attendance.id DESC
     """).fetchall()
 
-    # Calculate attendance summary
     summary = conn.execute("""
         SELECT
             students.name,
             students.usn,
-
             COUNT(attendance.id) AS total_days,
 
             COALESCE(
@@ -361,12 +349,9 @@ def attendance():
             ) AS percentage
 
         FROM students
-
         LEFT JOIN attendance
         ON students.id = attendance.student_id
-
         GROUP BY students.id
-
         ORDER BY students.name
     """).fetchall()
 
@@ -433,43 +418,34 @@ def marks():
             return "Selected student does not exist.", 400
 
         conn.close()
-
         return redirect(url_for('marks'))
 
-    # Get all students for dropdown
     students = conn.execute("""
         SELECT id, name, usn
         FROM students
         ORDER BY name
     """).fetchall()
 
-    # Get marks records
     records = conn.execute("""
         SELECT student_id, subject, marks, total
         FROM marks
         ORDER BY student_id, subject
     """).fetchall()
 
-    # Calculate individual student average
     averages = conn.execute("""
         SELECT
             students.id,
             students.name,
             students.usn,
-
             ROUND(
                 100.0 * SUM(marks.marks) /
                 NULLIF(SUM(marks.total), 0),
                 2
             ) AS average_percentage
-
         FROM students
-
         JOIN marks
         ON students.id = marks.student_id
-
         GROUP BY students.id
-
         ORDER BY students.name
     """).fetchall()
 
@@ -490,5 +466,4 @@ def marks():
 if __name__ == '__main__':
 
     create_table()
-
     app.run(debug=True)

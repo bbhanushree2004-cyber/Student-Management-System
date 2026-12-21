@@ -5,6 +5,7 @@
 
 {% block content %}
 
+<!-- Dashboard Heading -->
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h2>Student Dashboard</h2>
@@ -17,6 +18,7 @@
 </div>
 
 
+<!-- Dashboard Summary Cards -->
 <div class="row mb-4">
 
     <!-- Total Students -->
@@ -52,6 +54,64 @@
 </div>
 
 
+<!-- Department-wise Student Statistics -->
+<div class="card shadow-sm mt-4 mb-4">
+
+    <div class="card-header bg-white">
+        <h5 class="mb-0">Department-wise Student Statistics</h5>
+    </div>
+
+    <div class="card-body">
+
+        {% if department_stats %}
+
+        <div class="table-responsive">
+
+            <table class="table table-bordered table-hover">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>Department</th>
+                        <th>Total Students</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for item in department_stats %}
+
+                    <tr>
+                        <td>{{ item.department }}</td>
+
+                        <td>
+                            <span class="badge bg-primary">
+                                {{ item.student_count }}
+                            </span>
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+        <p class="text-muted mb-0">
+            No department statistics available.
+        </p>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+
+<!-- Student Records -->
 <div class="card shadow-sm border-0">
 
     <div class="card-header bg-white">
@@ -85,11 +145,14 @@
 
         </form>
 
+
+        <!-- Student Details Table -->
         <div class="table-responsive">
 
             <table class="table table-hover table-bordered">
 
                 <thead class="table-dark">
+
                     <tr>
                         <th>ID</th>
                         <th>Name</th>
@@ -99,6 +162,7 @@
                         <th>Year</th>
                         <th>Actions</th>
                     </tr>
+
                 </thead>
 
                 <tbody>
@@ -106,6 +170,7 @@
                     {% for student in students %}
 
                     <tr>
+
                         <td>{{ student.id }}</td>
                         <td>{{ student.name }}</td>
                         <td>{{ student.usn }}</td>
@@ -133,21 +198,28 @@
                             </form>
 
                         </td>
+
                     </tr>
 
                     {% else %}
 
                     <tr>
+
                         <td colspan="7" class="text-center text-muted py-4">
 
                             {% if search %}
+
                                 No students found matching "{{ search }}".
                                 Please check the student name or USN.
+
                             {% else %}
+
                                 No students registered yet.
+
                             {% endif %}
 
                         </td>
+
                     </tr>
 
                     {% endfor %}
