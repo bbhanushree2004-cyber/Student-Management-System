@@ -63,6 +63,7 @@
         <!-- Student Search -->
         <form method="GET" action="{{ url_for('index') }}" class="mb-3">
             <div class="input-group">
+
                 <input
                     type="text"
                     name="search"
@@ -78,10 +79,9 @@
                 <a href="{{ url_for('index') }}" class="btn btn-secondary">
                     Clear
                 </a>
+
             </div>
         </form>
-
-    <div class="card-body">
 
         <div class="table-responsive">
 
@@ -113,14 +113,14 @@
 
                         <td>
                             <a href="/edit/{{ student.id }}"
-                        class="btn btn-warning btn-sm">
+                               class="btn btn-warning btn-sm">
                                 Edit
                             </a>
 
                             <form action="/delete/{{ student.id }}"
-                            method="POST"
-                                style="display:inline;"
-                                onsubmit="return confirm('Delete this student?');">
+                                  method="POST"
+                                  style="display:inline;"
+                                  onsubmit="return confirm('Delete this student?');">
 
                                 <button type="submit"
                                         class="btn btn-danger btn-sm">
@@ -134,8 +134,15 @@
                     {% else %}
 
                     <tr>
-                        <td colspan="7" class="text-center text-muted">
-                            No students registered yet.
+                        <td colspan="7" class="text-center text-muted py-4">
+
+                            {% if search %}
+                                No students found matching "{{ search }}".
+                                Please check the student name or USN.
+                            {% else %}
+                                No students registered yet.
+                            {% endif %}
+
                         </td>
                     </tr>
 
@@ -152,4 +159,3 @@
 </div>
 
 {% endblock %}
-
