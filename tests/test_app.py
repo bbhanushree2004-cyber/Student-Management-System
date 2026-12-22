@@ -41,9 +41,10 @@ def test_client(tmp_path, monkeypatch):
 
 
 # Test 1: Home page
-def test_home_page():
 
-    client = app_module.app.test_client()
+def test_home_page(test_client):
+
+    client, student_id = test_client
 
     response = client.get('/')
 
